@@ -1,0 +1,16 @@
+[
+  {"question": "What are the core working hours?", "expect": "10:00 to 15:00"},
+  {"question": "How many days per week can I work remotely?", "expect": "three days per week"},
+  {"question": "How often are laptops replaced?", "expect": "after four years"},
+  {"question": "What is the spending limit for a monitor and keyboard?", "expect": "400 euros"},
+  {"question": "How many days of annual leave do full-time employees get?", "expect": "28 days"},
+  {"question": "Until when can unused vacation days be carried over?", "expect": "31 March"},
+  {"question": "From which sick day do I need a doctor's note?", "expect": "third consecutive sick day"},
+  {"question": "How much is reimbursed for hotels in large cities?", "expect": "140 euros per night"},
+  {"question": "Above what amount are receipts required?", "expect": "above 25 euros"},
+  {"question": "How big is the yearly learning budget?", "expect": "1,200 euros"},
+  {"question": "What is the minimum password length?", "expect": "14 characters"},
+  {"question": "How fast must I respond to an on-call page?", "expect": "within 15 minutes"},
+  {"question": "How long is the probation period?", "expect": "six months"},
+  {"question": "What is the on-call compensation per week?", "expect": "250 euros"}
+]

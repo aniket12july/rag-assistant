@@ -1,0 +1,27 @@
+import pytest
+
+from app.config import ConfigError, Settings
+
+
+def test_defaults_are_valid():
+    Settings().validate()
+
+
+def test_real_llm_requires_a_model_name():
+    with pytest.raises(ConfigError):
+        Settings(llm_provider="openai").validate()
+
+
+def test_openai_embeddings_require_a_model_name():
+    with pytest.raises(ConfigError):
+        Settings(embedding_provider="openai").validate()
+
+
+def test_unknown_provider_is_rejected():
+    with pytest.raises(ConfigError):
+        Settings(llm_provider="nope").validate()
+
+
+def test_overlap_must_be_smaller_than_chunk_size():
+    with pytest.raises(ConfigError):
+        Settings(chunk_size=200, chunk_overlap=200).validate()

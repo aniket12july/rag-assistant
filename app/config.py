@@ -1,0 +1,55 @@
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+
+class ConfigError(ValueError):
+    """Raised when the environment configuration is invalid."""
+
+
+@dataclass(frozen=True)
+class Settings:
+    data_dir: Path = Path("./data")
+    embedding_provider: str = "local"
+    embedding_model: str = ""
+    llm_provider: str = "extractive"
+    llm_model: str = ""
+    api_key: str = ""
+    top_k: int = 4
+    chunk_size: int = 800
+    chunk_overlap: int = 100
+    max_upload_mb: int = 10
+
+    @classmethod
+    def from_env(cls) -> "Settings":
+        env = os.environ
+        settings = cls(
+            data_dir=Path(env.get("DATA_DIR", "./data")),
+            embedding_provider=env.get("EMBEDDING_PROVIDER", "local").strip().lower(),
+            embedding_model=env.get("EMBEDDING_MODEL", "").strip(),
+            llm_provider=env.get("LLM_PROVIDER", "extractive").strip().lower(),
+            llm_model=env.get("LLM_MODEL", "").strip(),
+            api_key=env.get("API_KEY", "").strip(),
+            top_k=int(env.get("TOP_K", "4")),
+            chunk_size=int(env.get("CHUNK_SIZE", "800")),
+            chunk_overlap=int(env.get("CHUNK_OVERLAP", "100")),
+            max_upload_mb=int(env.get("MAX_UPLOAD_MB", "10")),
+        )
+        settings.validate()
+        return settings
+
+    def validate(self) -> None:
+        if self.embedding_provider not in {"local", "openai"}:
+            raise ConfigError("EMBEDDING_PROVIDER must be 'local' or 'openai'")
+        if self.embedding_provider == "openai" and not self.embedding_model:
+            raise ConfigError("EMBEDDING_MODEL is required when EMBEDDING_PROVIDER=openai")
+        if self.llm_provider not in {"extractive", "openai", "anthropic"}:
+            raise ConfigError("LLM_PROVIDER must be 'extractive', 'openai' or 'anthropic'")
+        if self.llm_provider != "extractive" and not self.llm_model:
+            raise ConfigError("LLM_MODEL is required when LLM_PROVIDER is openai or anthropic")
+        if self.chunk_size < 100:
+            raise ConfigError("CHUNK_SIZE must be at least 100")
+        if not 0 <= self.chunk_overlap < self.chunk_size:
+            raise ConfigError("CHUNK_OVERLAP must be >= 0 and smaller than CHUNK_SIZE")
+        if self.top_k < 1:
+            raise ConfigError("TOP_K must be at least 1")
