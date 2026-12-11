@@ -7,16 +7,34 @@ A small REST service that answers questions from documents you upload. You uploa
 
 It runs with no API key (local embeddings, extractive answers) and switches to OpenAI or Anthropic through environment variables.
 
+## Architecture
+
+```mermaid
+flowchart TD
+    A[Document upload] --> B[Text extraction]
+    B --> C[Paragraph-aware chunking]
+    C --> D[Embedding generation]
+    D --> E[(SQLite: chunks and vectors)]
+    Q[User question] --> V[Question embedding]
+    Q --> K[BM25-style keyword ranking]
+    V --> R[Reciprocal Rank Fusion]
+    K --> R
+    E --> R
+    R --> L[LLM answer generation]
+    L --> O[Answer with source passages]
+```
+
 ## How it works
 
 ```
 upload -> extract text -> chunk -> embed -> SQLite (text + vectors)
-ask    -> embed question -> cosine search (top k) -> LLM answers from passages -> answer + sources
+ask    -> embed question -> vector + BM25-style keyword ranking -> reciprocal-rank fusion
+       -> LLM answers from retrieved passages -> answer + source passages
 ```
 
 - `app/chunking.py`: paragraph-aware chunking with word-boundary overlap for long paragraphs
 - `app/embeddings.py`: `HashingEmbedder` (offline, word-overlap matching) and `OpenAIEmbedder` (semantic)
-- `app/store.py`: SQLite storage with brute-force cosine search in NumPy
+- `app/store.py`: SQLite storage, vector similarity, BM25-style lexical ranking and reciprocal-rank fusion (RRF)
 - `app/llm.py`: `ExtractiveGenerator`, `OpenAIGenerator`, `AnthropicGenerator`
 - `app/service.py`: ingestion and question answering
 - `app/main.py`: FastAPI app, optional `X-API-Key` authentication
@@ -63,6 +81,7 @@ If you change the embedding provider or model, re-upload your documents. Vectors
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/health` | Liveness check (no auth) |
+| GET | `/ready` | Readiness check including SQLite availability (no auth) |
 | POST | `/documents` | Upload a file (multipart field `file`). Returns 201, or 200 with `"duplicate": true` if identical content is already indexed |
 | GET | `/documents` | List documents |
 | DELETE | `/documents/{id}` | Delete a document and its chunks |
@@ -78,15 +97,9 @@ pytest -q
 python scripts/evaluate.py
 ```
 
-The evaluation ingests `sample_docs/` into a throwaway database and checks whether the expected phrase appears in the retrieved chunks for each of 14 questions in `eval/questions.json`. Results with the offline hashing embedder:
+The evaluation ingests `sample_docs/` into a throwaway database and checks whether the expected answer phrase appears in the retrieved chunks for each of 34 questions in `eval/questions.json`. It reports Hit@1, Hit@k and mean reciprocal rank (MRR). Results depend on the selected embedding provider and retrieval settings; run the script locally to reproduce them:
 
-| Chunk size / overlap | top_k | Hit rate | MRR |
-| --- | --- | --- | --- |
-| 300 / 50 | 1 | 12/14 (86%) | 0.86 |
-| 300 / 50 | 3 | 14/14 (100%) | 0.93 |
-| 800 / 100 (default) | 4 | 14/14 (100%) | 1.00 |
-
-Treat these numbers with care. The sample handbook is about 3,000 characters, so the default settings produce only five chunks and top 4 of 5 is an easy test. The questions also reuse words from the text, which favors the hashing embedder. The evaluation is useful for comparing settings and catching regressions, not as a benchmark. Add your own documents and questions to make it meaningful.
+The evaluation set is a small regression suite, not a general benchmark. Its questions are based on the included fictional handbook, so add independent documents and human-written questions before using the scores as evidence of production retrieval quality. Hybrid retrieval combines ranked results rather than comparing raw keyword and vector scores, and the API's `score` field is the fused retrieval score.
 
 ## Docker
 
@@ -103,6 +116,8 @@ Settings for public demos: `PUBLIC_ASK=true` leaves `/ask` open while uploads an
 - Brute-force search is fine for thousands of chunks, not millions. For larger corpora, use a vector index or PostgreSQL with pgvector.
 - Scanned PDFs without a text layer return no text and are rejected as empty.
 - There is no streaming, conversation memory or per-user access control. One API key protects the whole service.
+- The local hashing embedder is lexical rather than semantic; configure an embedding provider for semantic similarity.
+- Prompt instructions explicitly treat retrieved text as untrusted data, but prompt-injection resistance still requires adversarial testing with the chosen LLM.
 - The OpenAI and Anthropic code paths are covered by interface tests with a fake generator, but have not been run against the live APIs.
 
 ## Ideas for next versions

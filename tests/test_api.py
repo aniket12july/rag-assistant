@@ -135,3 +135,15 @@ def test_seed_directory_is_indexed_once(tmp_path, make_client):
     assert [d["filename"] for d in first.get("/documents").json()] == ["policy.md"]
     second = make_client(seed_dir=str(seed))  # same database, started again
     assert len(second.get("/documents").json()) == 1
+
+
+def test_readiness_endpoint_checks_store(make_client):
+    response = make_client().get("/ready")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ready", "database": "ok"}
+
+
+def test_invalid_pdf_returns_validation_error(make_client):
+    response = upload(make_client(), name="broken.pdf", data=b"this is not a PDF")
+    assert response.status_code == 422
+    assert "valid PDF" in response.json()["detail"]

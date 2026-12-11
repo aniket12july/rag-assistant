@@ -1,16 +1,138 @@
 [
-  {"question": "What are the core working hours?", "expect": "10:00 to 15:00"},
-  {"question": "How many days per week can I work remotely?", "expect": "three days per week"},
-  {"question": "How often are laptops replaced?", "expect": "after four years"},
-  {"question": "What is the spending limit for a monitor and keyboard?", "expect": "400 euros"},
-  {"question": "How many days of annual leave do full-time employees get?", "expect": "28 days"},
-  {"question": "Until when can unused vacation days be carried over?", "expect": "31 March"},
-  {"question": "From which sick day do I need a doctor's note?", "expect": "third consecutive sick day"},
-  {"question": "How much is reimbursed for hotels in large cities?", "expect": "140 euros per night"},
-  {"question": "Above what amount are receipts required?", "expect": "above 25 euros"},
-  {"question": "How big is the yearly learning budget?", "expect": "1,200 euros"},
-  {"question": "What is the minimum password length?", "expect": "14 characters"},
-  {"question": "How fast must I respond to an on-call page?", "expect": "within 15 minutes"},
-  {"question": "How long is the probation period?", "expect": "six months"},
-  {"question": "What is the on-call compensation per week?", "expect": "250 euros"}
+  {
+    "question": "What are the core working hours?",
+    "expect": "10:00 to 15:00"
+  },
+  {
+    "question": "When can employees choose their own schedule?",
+    "expect": "Outside core hours"
+  },
+  {
+    "question": "How many days per week can employees work remotely?",
+    "expect": "three days per week"
+  },
+  {
+    "question": "Who must approve remote work from another country?",
+    "expect": "their manager"
+  },
+  {
+    "question": "How far in advance must international remote work be requested?",
+    "expect": "at least a month in advance"
+  },
+  {
+    "question": "When do new employees receive a laptop?",
+    "expect": "within their first week"
+  },
+  {
+    "question": "How often are laptops replaced?",
+    "expect": "after four years"
+  },
+  {
+    "question": "Which laptop operating systems can employees choose?",
+    "expect": "Linux and a macOS laptop"
+  },
+  {
+    "question": "What is the combined equipment budget for a monitor, keyboard and headset?",
+    "expect": "400 euros"
+  },
+  {
+    "question": "When must lost or stolen equipment be reported?",
+    "expect": "on the same day"
+  },
+  {
+    "question": "How many days of annual leave do full-time employees receive?",
+    "expect": "28 days"
+  },
+  {
+    "question": "How many unused vacation days can be carried over?",
+    "expect": "five unused days"
+  },
+  {
+    "question": "What is the deadline for carrying over unused vacation days?",
+    "expect": "31 March"
+  },
+  {
+    "question": "Who approves leave requests longer than ten consecutive days?",
+    "expect": "department head"
+  },
+  {
+    "question": "By what time should employees report sickness on the first day?",
+    "expect": "before 10:00"
+  },
+  {
+    "question": "From which sick day is a doctor's note required?",
+    "expect": "third consecutive sick day"
+  },
+  {
+    "question": "How long do employees have to submit expense reports?",
+    "expect": "within 30 days"
+  },
+  {
+    "question": "Which train travel class is the default?",
+    "expect": "second class"
+  },
+  {
+    "question": "When may employees book train travel above second class?",
+    "expect": "longer than six hours"
+  },
+  {
+    "question": "What is the nightly hotel reimbursement limit in large cities?",
+    "expect": "140 euros per night"
+  },
+  {
+    "question": "What is the hotel reimbursement limit outside large cities?",
+    "expect": "100 euros elsewhere"
+  },
+  {
+    "question": "What is the daily meal allowance during business trips?",
+    "expect": "35 euros per day"
+  },
+  {
+    "question": "For which expenses are receipts mandatory?",
+    "expect": "above 25 euros"
+  },
+  {
+    "question": "What is the annual learning budget per employee?",
+    "expect": "1,200 euros"
+  },
+  {
+    "question": "Does unused learning budget carry over to the next year?",
+    "expect": "does not roll over"
+  },
+  {
+    "question": "How many paid days off are provided for conference attendance?",
+    "expect": "two paid days off"
+  },
+  {
+    "question": "When does an employee share a talk after attending a conference?",
+    "expect": "monthly Friday knowledge session"
+  },
+  {
+    "question": "What is the minimum password length?",
+    "expect": "14 characters"
+  },
+  {
+    "question": "What must employees use to manage company passwords?",
+    "expect": "company password manager"
+  },
+  {
+    "question": "Where is two-factor authentication mandatory?",
+    "expect": "email, the code repository and the cloud console"
+  },
+  {
+    "question": "Where may customer data not be copied?",
+    "expect": "personal devices or personal cloud storage"
+  },
+  {
+    "question": "What should employees do with suspected phishing emails?",
+    "expect": "forwarded to the security mailbox"
+  },
+  {
+    "question": "How long does the platform on-call rotation last?",
+    "expect": "one week"
+  },
+  {
+    "question": "How quickly must an on-call engineer acknowledge a page?",
+    "expect": "within 15 minutes"
+  }
 ]

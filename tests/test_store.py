@@ -45,3 +45,25 @@ def test_database_created_before_fingerprints_is_upgraded(tmp_path):
     store = Store(path)
     assert store.list_documents()[0]["filename"] == "old.txt"
     assert store.find_duplicate("anything", "x") is None
+
+
+def test_hybrid_search_uses_lexical_matches_when_vector_scores_tie(tmp_path):
+    import numpy as np
+
+    store = Store(tmp_path / "hybrid.sqlite3")
+    zero_vectors = np.zeros((1, 4), dtype=np.float32)
+    store.add_document(
+        "unrelated.txt", ["A handbook about payroll and holidays."], zero_vectors, "test"
+    )
+    store.add_document(
+        "target.txt", ["The violet orchid policy is described here."], zero_vectors, "test"
+    )
+
+    results = store.search(np.zeros(4, dtype=np.float32), "test", 1, query_text="violet orchid")
+
+    assert results[0].filename == "target.txt"
+
+
+def test_store_readiness_ping(tmp_path):
+    store = Store(tmp_path / "ready.sqlite3")
+    assert store.ping() is True

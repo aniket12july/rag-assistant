@@ -25,3 +25,13 @@ def test_unknown_provider_is_rejected():
 def test_overlap_must_be_smaller_than_chunk_size():
     with pytest.raises(ConfigError):
         Settings(chunk_size=200, chunk_overlap=200).validate()
+
+
+def test_top_k_cannot_exceed_api_limit():
+    with pytest.raises(ConfigError):
+        Settings(top_k=21).validate()
+
+
+def test_upload_limit_must_be_positive():
+    with pytest.raises(ConfigError):
+        Settings(max_upload_mb=0).validate()

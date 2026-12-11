@@ -11,7 +11,7 @@ Know the limits before you start. A free service spins down after about 15 minut
 3. Settings:
    - Language: Docker
    - Instance type: Free
-   - Health check path: `/health`
+   - Health check path: `/ready` (checks the API and SQLite store)
 4. Add these environment variables. Mark the keys as secret.
 
    | Name | Value |

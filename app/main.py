@@ -45,6 +45,15 @@ def create_app(settings: Settings | None = None, service: RagService | None = No
     def health() -> dict:
         return {"status": "ok"}
 
+    @app.get("/ready")
+    def ready() -> dict:
+        try:
+            rag.store.ping()
+        except Exception as exc:
+            logger.exception("Readiness check failed")
+            raise HTTPException(503, "The document store is unavailable.") from exc
+        return {"status": "ready", "database": "ok"}
+
     @app.get("/", include_in_schema=False)
     def root() -> RedirectResponse:
         return RedirectResponse("/docs")
@@ -69,6 +78,14 @@ def create_app(settings: Settings | None = None, service: RagService | None = No
             raise HTTPException(422, str(exc)) from exc
         if result["duplicate"]:
             response.status_code = 200  # already indexed; nothing was created
+        logger.info(
+            "Document ingestion completed",
+            extra={
+                "document_id": result["id"],
+                "chunks": result["chunks"],
+                "duplicate": result["duplicate"],
+            },
+        )
         return UploadResponse(**result)
 
     @app.get(

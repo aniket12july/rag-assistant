@@ -33,6 +33,7 @@ def main() -> None:
             service.ingest(doc.name, doc.read_bytes())
 
         questions = json.loads((ROOT / "eval" / "questions.json").read_text())
+        hits_at_1 = 0
         hits_at_k = 0
         reciprocal_ranks = 0.0
         for item in questions:
@@ -41,6 +42,7 @@ def main() -> None:
                 (i for i, h in enumerate(results, 1) if item["expect"].lower() in h.text.lower()),
                 None,
             )
+            hits_at_1 += rank == 1
             hits_at_k += rank is not None
             reciprocal_ranks += 1 / rank if rank else 0.0
             status = f"rank {rank}" if rank else "MISS"
@@ -48,8 +50,9 @@ def main() -> None:
 
         n = len(questions)
         print(f"\nembedder: {service.embedder.name}  top_k: {settings.top_k}")
-        print(f"hit rate @{settings.top_k}: {hits_at_k}/{n} = {hits_at_k / n:.0%}")
-        print(f"MRR: {reciprocal_ranks / n:.2f}")
+        print(f"Hit@1: {hits_at_1}/{n} = {hits_at_1 / n:.0%}")
+        print(f"Hit@{settings.top_k}: {hits_at_k}/{n} = {hits_at_k / n:.0%}")
+        print(f"MRR: {reciprocal_ranks / n:.3f}")
 
 
 if __name__ == "__main__":

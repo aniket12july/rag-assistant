@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePath
 
 from pypdf import PdfReader
+from pypdf.errors import PdfReadError
 
 from app.chunking import chunk_text
 from app.config import Settings
@@ -33,8 +34,13 @@ def extract_text(filename: str, data: bytes) -> str:
     if suffix not in SUPPORTED_SUFFIXES:
         raise UnsupportedFileType(f"Unsupported file type '{suffix}'. Use .txt, .md or .pdf.")
     if suffix == ".pdf":
-        reader = PdfReader(io.BytesIO(data))
-        return "\n\n".join(page.extract_text() or "" for page in reader.pages)
+        try:
+            reader = PdfReader(io.BytesIO(data), strict=True)
+            if reader.is_encrypted:
+                raise EmptyDocument("Password-protected PDFs are not supported.")
+            return "\n\n".join(page.extract_text() or "" for page in reader.pages)
+        except PdfReadError as exc:
+            raise EmptyDocument("The PDF could not be read. Check that it is a valid PDF.") from exc
     return data.decode("utf-8", errors="replace")
 
 
@@ -67,7 +73,9 @@ class RagService:
 
     def retrieve(self, question: str, k: int | None = None) -> list[Hit]:
         query_vec = self.embedder.embed([question])[0]
-        return self.store.search(query_vec, self.embedder.name, k or self.settings.top_k)
+        return self.store.search(
+            query_vec, self.embedder.name, k or self.settings.top_k, query_text=question
+        )
 
     def ask(self, question: str, k: int | None = None) -> Answer:
         hits = self.retrieve(question, k)

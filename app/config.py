@@ -59,5 +59,7 @@ class Settings:
             raise ConfigError("CHUNK_OVERLAP must be >= 0 and smaller than CHUNK_SIZE")
         if self.ask_rate_limit_per_minute < 0:
             raise ConfigError("ASK_RATE_LIMIT_PER_MINUTE must be 0 (off) or higher")
-        if self.top_k < 1:
-            raise ConfigError("TOP_K must be at least 1")
+        if not 1 <= self.top_k <= 20:
+            raise ConfigError("TOP_K must be between 1 and 20")
+        if self.max_upload_mb < 1:
+            raise ConfigError("MAX_UPLOAD_MB must be at least 1")

@@ -1,3 +1,4 @@
+import re
 import sqlite3
 import threading
 from dataclasses import dataclass
@@ -110,15 +111,78 @@ class Store:
             self._cache.clear()
         return deleted.rowcount > 0
 
-    def search(self, query_vec: np.ndarray, embedder: str, k: int) -> list[Hit]:
+    def search(
+        self, query_vec: np.ndarray, embedder: str, k: int, query_text: str = ""
+    ) -> list[Hit]:
+        """Rank chunks with reciprocal-rank fusion over vector and lexical retrieval.
+
+        Reciprocal-rank fusion combines rankings rather than raw scores, so the
+        lexical and embedding scores do not need to share a scale.
+        """
         matrix, meta = self._load(embedder)
         if not meta:
             return []
-        scores = matrix @ query_vec.astype(np.float32)
-        order = np.argsort(-scores)[:k]
-        return [
-            Hit(meta[i][0], meta[i][1], meta[i][2], meta[i][3], float(scores[i])) for i in order
+
+        vector_scores = matrix @ query_vec.astype(np.float32)
+        vector_order = np.argsort(-vector_scores, kind="stable")
+        lexical_order = self._lexical_order(query_text, meta)
+        if not lexical_order:
+            lexical_order = list(range(len(meta)))
+
+        vector_ranks = {int(index): rank for rank, index in enumerate(vector_order, 1)}
+        lexical_ranks = {index: rank for rank, index in enumerate(lexical_order, 1)}
+        rrf_k = 60
+        fused = [
+            (
+                1 / (rrf_k + vector_ranks[index])
+                + 1 / (rrf_k + lexical_ranks.get(index, len(meta) + 1)),
+                index,
+            )
+            for index in range(len(meta))
         ]
+        fused.sort(key=lambda item: (-item[0], item[1]))
+        return [
+            Hit(meta[index][0], meta[index][1], meta[index][2], meta[index][3], float(score))
+            for score, index in fused[:k]
+        ]
+
+    @staticmethod
+    def _lexical_order(
+        query_text: str, meta: list[tuple[int, str, int, str]]
+    ) -> list[int]:
+        """Return a BM25-style ranking over the currently loaded chunks."""
+        terms = set(re.findall(r"[a-z0-9]+", query_text.lower()))
+        if not terms:
+            return []
+
+        token_lists = [re.findall(r"[a-z0-9]+", item[3].lower()) for item in meta]
+        document_frequency = {
+            term: sum(term in tokens for tokens in token_lists) for term in terms
+        }
+        average_length = sum(map(len, token_lists)) / max(len(token_lists), 1)
+        k1, b = 1.5, 0.75
+        scored: list[tuple[float, int]] = []
+        for index, tokens in enumerate(token_lists):
+            frequencies = {term: tokens.count(term) for term in terms}
+            score = 0.0
+            for term, frequency in frequencies.items():
+                if not frequency:
+                    continue
+                df = document_frequency[term]
+                idf = np.log(1 + (len(meta) - df + 0.5) / (df + 0.5))
+                denominator = frequency + k1 * (
+                    1 - b + b * len(tokens) / max(average_length, 1)
+                )
+                score += idf * frequency * (k1 + 1) / denominator
+            scored.append((float(score), index))
+        scored.sort(key=lambda item: (-item[0], item[1]))
+        return [index for score, index in scored if score > 0]
+
+    def ping(self) -> bool:
+        """Check that the SQLite connection can execute a trivial query."""
+        with self._lock:
+            self._db.execute("SELECT 1").fetchone()
+        return True
 
     def _load(self, embedder: str) -> tuple[np.ndarray, list[tuple[int, str, int, str]]]:
         with self._lock:
