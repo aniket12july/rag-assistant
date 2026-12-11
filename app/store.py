@@ -147,18 +147,14 @@ class Store:
         ]
 
     @staticmethod
-    def _lexical_order(
-        query_text: str, meta: list[tuple[int, str, int, str]]
-    ) -> list[int]:
+    def _lexical_order(query_text: str, meta: list[tuple[int, str, int, str]]) -> list[int]:
         """Return a BM25-style ranking over the currently loaded chunks."""
         terms = set(re.findall(r"[a-z0-9]+", query_text.lower()))
         if not terms:
             return []
 
         token_lists = [re.findall(r"[a-z0-9]+", item[3].lower()) for item in meta]
-        document_frequency = {
-            term: sum(term in tokens for tokens in token_lists) for term in terms
-        }
+        document_frequency = {term: sum(term in tokens for tokens in token_lists) for term in terms}
         average_length = sum(map(len, token_lists)) / max(len(token_lists), 1)
         k1, b = 1.5, 0.75
         scored: list[tuple[float, int]] = []
@@ -170,9 +166,7 @@ class Store:
                     continue
                 df = document_frequency[term]
                 idf = np.log(1 + (len(meta) - df + 0.5) / (df + 0.5))
-                denominator = frequency + k1 * (
-                    1 - b + b * len(tokens) / max(average_length, 1)
-                )
+                denominator = frequency + k1 * (1 - b + b * len(tokens) / max(average_length, 1))
                 score += idf * frequency * (k1 + 1) / denominator
             scored.append((float(score), index))
         scored.sort(key=lambda item: (-item[0], item[1]))
