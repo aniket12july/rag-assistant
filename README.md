@@ -1,3 +1,4 @@
+![CI](https://github.com/aniket12july/rag-assistant/actions/workflows/ci.yml/badge.svg)
 # RAG Assistant
 
 A small REST service that answers questions from documents you upload. You upload `.txt`, `.md` or `.pdf` files, the service splits them into chunks and stores their embeddings, and `/ask` retrieves the most relevant chunks and has a language model answer from them, with the source passages returned alongside the answer.
