@@ -34,7 +34,8 @@ class Store:
                 CREATE TABLE IF NOT EXISTS documents (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     filename TEXT NOT NULL,
-                    created_at TEXT NOT NULL
+                    created_at TEXT NOT NULL,
+                    fingerprint TEXT
                 );
                 CREATE TABLE IF NOT EXISTS chunks (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -47,14 +48,27 @@ class Store:
                 CREATE INDEX IF NOT EXISTS idx_chunks_document ON chunks(document_id);
                 """
             )
+            # Databases created before duplicate detection lack the fingerprint column.
+            columns = [row[1] for row in self._db.execute("PRAGMA table_info(documents)")]
+            if "fingerprint" not in columns:
+                self._db.execute("ALTER TABLE documents ADD COLUMN fingerprint TEXT")
+            self._db.execute(
+                "CREATE INDEX IF NOT EXISTS idx_documents_fingerprint ON documents(fingerprint)"
+            )
 
     def add_document(
-        self, filename: str, chunks: list[str], embeddings: np.ndarray, embedder: str
+        self,
+        filename: str,
+        chunks: list[str],
+        embeddings: np.ndarray,
+        embedder: str,
+        fingerprint: str | None = None,
     ) -> int:
         now = datetime.now(UTC).isoformat(timespec="seconds")
         with self._lock, self._db:
             cursor = self._db.execute(
-                "INSERT INTO documents (filename, created_at) VALUES (?, ?)", (filename, now)
+                "INSERT INTO documents (filename, created_at, fingerprint) VALUES (?, ?, ?)",
+                (filename, now, fingerprint),
             )
             document_id = int(cursor.lastrowid)
             self._db.executemany(
@@ -67,6 +81,18 @@ class Store:
             )
             self._cache.clear()
         return document_id
+
+    def find_duplicate(self, fingerprint: str, embedder: str) -> dict | None:
+        """Return a stored document with this fingerprint that is indexed for `embedder`."""
+        with self._lock:
+            row = self._db.execute(
+                "SELECT d.id, d.filename, COUNT(c.id) FROM documents d "
+                "JOIN chunks c ON c.document_id = d.id "
+                "WHERE d.fingerprint = ? AND c.embedder = ? "
+                "GROUP BY d.id ORDER BY d.id LIMIT 1",
+                (fingerprint, embedder),
+            ).fetchone()
+        return {"id": row[0], "filename": row[1], "chunks": row[2]} if row else None
 
     def list_documents(self) -> list[dict]:
         with self._lock:

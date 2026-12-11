@@ -19,6 +19,9 @@ class Settings:
     chunk_size: int = 800
     chunk_overlap: int = 100
     max_upload_mb: int = 10
+    seed_dir: str = ""
+    public_ask: bool = False
+    ask_rate_limit_per_minute: int = 0
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -34,6 +37,9 @@ class Settings:
             chunk_size=int(env.get("CHUNK_SIZE", "800")),
             chunk_overlap=int(env.get("CHUNK_OVERLAP", "100")),
             max_upload_mb=int(env.get("MAX_UPLOAD_MB", "10")),
+            seed_dir=env.get("SEED_DIR", "").strip(),
+            public_ask=env.get("PUBLIC_ASK", "false").strip().lower() in {"1", "true", "yes"},
+            ask_rate_limit_per_minute=int(env.get("ASK_RATE_LIMIT_PER_MINUTE", "0")),
         )
         settings.validate()
         return settings
@@ -51,5 +57,7 @@ class Settings:
             raise ConfigError("CHUNK_SIZE must be at least 100")
         if not 0 <= self.chunk_overlap < self.chunk_size:
             raise ConfigError("CHUNK_OVERLAP must be >= 0 and smaller than CHUNK_SIZE")
+        if self.ask_rate_limit_per_minute < 0:
+            raise ConfigError("ASK_RATE_LIMIT_PER_MINUTE must be 0 (off) or higher")
         if self.top_k < 1:
             raise ConfigError("TOP_K must be at least 1")

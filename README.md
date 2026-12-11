@@ -52,6 +52,8 @@ EMBEDDING_MODEL=<current embedding model name>
 OPENAI_API_KEY=...
 ```
 
+Any OpenAI-compatible provider also works: set `LLM_PROVIDER=openai`, `OPENAI_BASE_URL` and the provider's key. Answer generation has been tested this way with Google Gemini's OpenAI-compatible endpoint.
+
 If you change the embedding provider or model, re-upload your documents. Vectors from different embedders are stored separately and are never compared.
 
 ## Endpoints
@@ -59,7 +61,7 @@ If you change the embedding provider or model, re-upload your documents. Vectors
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/health` | Liveness check (no auth) |
-| POST | `/documents` | Upload a file (multipart field `file`) |
+| POST | `/documents` | Upload a file (multipart field `file`). Returns 201, or 200 with `"duplicate": true` if identical content is already indexed |
 | GET | `/documents` | List documents |
 | DELETE | `/documents/{id}` | Delete a document and its chunks |
 | POST | `/ask` | `{"question": "...", "top_k": 4}` returns `answer` and `sources` |
@@ -90,7 +92,9 @@ Treat these numbers with care. The sample handbook is about 3,000 characters, so
 docker compose up --build
 ```
 
-The image uses a slim Python base, runs as a non-root user and stores data in the `/data` volume. See `docs/deploy-aws.md` for a deployment outline.
+The image uses a slim Python base, runs as a non-root user, stores data in the `/data` volume, and listens on `$PORT` (default 8000). Free deployment on Render is described in `docs/deploy-render.md`, and an AWS outline is in `docs/deploy-aws.md`.
+
+Settings for public demos: `PUBLIC_ASK=true` leaves `/ask` open while uploads and deletes still need `API_KEY`, `ASK_RATE_LIMIT_PER_MINUTE` caps total questions per minute to protect model quota, and `SEED_DIR` indexes a folder of documents at startup (already-indexed files are skipped).
 
 ## Limitations
 

@@ -30,3 +30,4 @@ class UploadResponse(BaseModel):
     id: int
     filename: str
     chunks: int
+    duplicate: bool = False

@@ -1,6 +1,7 @@
+import hashlib
 import io
 from dataclasses import dataclass
-from pathlib import PurePath
+from pathlib import Path, PurePath
 
 from pypdf import PdfReader
 
@@ -51,9 +52,18 @@ class RagService:
         chunks = chunk_text(text, self.settings.chunk_size, self.settings.chunk_overlap)
         if not chunks:
             raise EmptyDocument("The document contains no extractable text.")
+        # The fingerprint covers the text and the chunk settings, so changing the chunk
+        # size or the embedder and uploading again re-indexes the file instead of being skipped.
+        settings_key = f"{self.settings.chunk_size}:{self.settings.chunk_overlap}\n"
+        fingerprint = hashlib.sha256((settings_key + text).encode()).hexdigest()
+        existing = self.store.find_duplicate(fingerprint, self.embedder.name)
+        if existing:
+            return {**existing, "duplicate": True}
         embeddings = self.embedder.embed(chunks)
-        document_id = self.store.add_document(filename, chunks, embeddings, self.embedder.name)
-        return {"id": document_id, "filename": filename, "chunks": len(chunks)}
+        document_id = self.store.add_document(
+            filename, chunks, embeddings, self.embedder.name, fingerprint
+        )
+        return {"id": document_id, "filename": filename, "chunks": len(chunks), "duplicate": False}
 
     def retrieve(self, question: str, k: int | None = None) -> list[Hit]:
         query_vec = self.embedder.embed([question])[0]
@@ -64,3 +74,12 @@ class RagService:
         if not hits:
             return Answer("No documents have been indexed yet.", [])
         return Answer(self.generator.answer(question, hits), hits)
+
+    def seed_from_directory(self, directory: str | Path) -> int:
+        """Index every supported file in `directory`. Files already indexed are skipped."""
+        added = 0
+        for path in sorted(Path(directory).glob("*")):
+            if path.suffix.lower() in SUPPORTED_SUFFIXES and path.is_file():
+                result = self.ingest(path.name, path.read_bytes())
+                added += 0 if result["duplicate"] else 1
+        return added

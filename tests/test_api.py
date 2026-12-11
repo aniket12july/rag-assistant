@@ -82,3 +82,56 @@ def test_generator_failure_returns_502(make_client):
     client = make_client(generator=Broken())
     upload(client)
     assert client.post("/ask", json={"question": "annual leave days"}).status_code == 502
+
+
+def test_uploading_identical_content_twice_does_not_create_a_copy(make_client):
+    client = make_client()
+    first = upload(client)
+    second = upload(client, name="renamed.md")
+    assert first.status_code == 201 and first.json()["duplicate"] is False
+    assert second.status_code == 200 and second.json()["duplicate"] is True
+    assert second.json()["id"] == first.json()["id"]
+    assert len(client.get("/documents").json()) == 1
+    sources = client.post("/ask", json={"question": "annual leave days", "top_k": 4}).json()
+    texts = [s["text"] for s in sources["sources"]]
+    assert len(texts) == len(set(texts))
+
+
+def test_changed_content_is_a_new_document(make_client):
+    client = make_client()
+    upload(client)
+    assert upload(client, data=DOC + b"\nExtra line.\n").status_code == 201
+    assert len(client.get("/documents").json()) == 2
+
+
+def test_reupload_after_delete_is_indexed_again(make_client):
+    client = make_client()
+    document_id = upload(client).json()["id"]
+    client.delete(f"/documents/{document_id}")
+    assert upload(client).status_code == 201
+
+
+def test_public_ask_leaves_uploads_protected(make_client):
+    client = make_client(api_key="secret", public_ask=True)
+    assert client.post("/ask", json={"question": "anything at all"}).status_code == 200
+    assert client.get("/documents").status_code == 401
+    assert upload(client).status_code == 401
+
+
+def test_ask_is_rate_limited(make_client):
+    client = make_client(ask_rate_limit_per_minute=2)
+    statuses = [
+        client.post("/ask", json={"question": "anything at all"}).status_code for _ in range(3)
+    ]
+    assert statuses == [200, 200, 429]
+
+
+def test_seed_directory_is_indexed_once(tmp_path, make_client):
+    seed = tmp_path / "seed"
+    seed.mkdir()
+    (seed / "policy.md").write_bytes(DOC)
+    (seed / "ignored.docx").write_bytes(b"x")
+    first = make_client(seed_dir=str(seed))
+    assert [d["filename"] for d in first.get("/documents").json()] == ["policy.md"]
+    second = make_client(seed_dir=str(seed))  # same database, started again
+    assert len(second.get("/documents").json()) == 1
