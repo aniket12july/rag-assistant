@@ -6,9 +6,44 @@ The free service may take around a minute to wake after inactivity. Uploaded fil
 
 # RAG Assistant
 
-A document-question-answering application with a React frontend and FastAPI backend. Upload PDF, Markdown, or plain-text documents, retrieve relevant passages with hybrid search, and generate an answer grounded in those passages. The API returns the source passages with each answer so users can inspect where the response came from.
+**An end-to-end Retrieval-Augmented Generation (RAG) application built with FastAPI, React, hybrid retrieval, and optional cross-encoder reranking.**
+
+Upload PDF, Markdown, or plain-text documents, ask questions about their contents, and inspect the passages used to produce each answer. The project focuses on retrieval quality, grounded responses, operational visibility, and a lightweight local-first setup.
+
+[**Try the live application**](https://rag-assistant-zwzc.onrender.com/) · [**Explore the API**](https://rag-assistant-zwzc.onrender.com/docs) · [**View the source code**](https://github.com/aniket12july/rag-assistant)
+
+> **Deployment note:** The application is hosted on Render's free service, so the first request after inactivity may take around a minute. Uploaded files are not persistent on Render Free; see [deployment notes](docs/deploy-render.md).
 
 The default configuration runs locally without external API credentials using hashing-based embeddings and extractive answers. Optional OpenAI-compatible or Anthropic language-model integrations provide generated answers, OpenAI embeddings provide semantic vectors, and an optional local cross-encoder can rerank retrieved passages.
+
+## At a glance
+
+| Area | Implementation |
+| --- | --- |
+| Backend | Python, FastAPI, Pydantic |
+| Frontend | React, Vite |
+| Retrieval | Vector similarity + BM25-style lexical search + Reciprocal Rank Fusion (RRF) |
+| Reranking | Optional Sentence Transformers cross-encoder |
+| Storage | SQLite with locally stored chunk vectors |
+| Model integrations | Local hashing embeddings and extractive answers by default; optional OpenAI-compatible embeddings / LLMs and Anthropic generation |
+| Quality checks | 34-question retrieval regression set and a hybrid-vs-reranker comparison script |
+| Engineering | Pytest, Ruff, GitHub Actions, Docker |
+
+## What this project demonstrates
+
+- **RAG pipeline design:** document extraction, paragraph-aware chunking, embedding, hybrid retrieval, optional reranking, and grounded answer generation.
+- **Retrieval engineering:** combines lexical and semantic ranking with RRF, then optionally applies a cross-encoder to reorder candidate passages.
+- **Evaluation-driven development:** includes repeatable scripts to measure retrieval hit rate and MRR, and to compare retrieval with and without reranking on the same question set.
+- **Backend reliability basics:** API-key protection, request IDs, rate limiting, health/readiness checks, structured request traces, and per-stage latency measurements.
+- **Full-stack delivery:** React interface, FastAPI service, Docker packaging, automated tests, lint/format checks, and CI.
+
+## Key engineering decisions
+
+- **Local-first defaults:** the app can run without hosted model credentials using hashing-based embeddings and extractive answers. Hosted providers are optional.
+- **Hybrid retrieval instead of vector-only search:** lexical search can help with exact names and terms, while vector similarity can help with semantic matches. RRF combines rankings without directly comparing scores from different methods.
+- **Reranking is optional:** the cross-encoder is loaded lazily and disabled by default because it adds model download, memory, and CPU costs.
+- **Evaluation uses a temporary database:** the included scripts index sample documents in a temporary SQLite database, keeping evaluation separate from application data.
+- **Limitations are explicit:** the project documents where the current implementation is suitable (a modest document collection and a small regression dataset) and where further work is needed.
 
 ## Features
 
@@ -60,6 +95,19 @@ flowchart TD
 6. The response includes the answer and its source passages.
 
 The `score` returned by the API is the fused retrieval score when reranking is disabled, and the cross-encoder relevance score when reranking is enabled. These scores are not calibrated probabilities and should not be compared across modes.
+
+## Engineering workflow and quality checks
+
+The GitHub Actions workflow runs on pushes to `main` and pull requests. It installs the Python 3.12 development dependencies, runs Ruff linting and formatting checks, executes the pytest suite, runs the 34-question retrieval evaluation, and builds the Docker image.
+
+Run the same checks locally before pushing changes:
+
+```bash
+ruff check .
+ruff format --check .
+pytest -q
+python scripts/evaluate.py
+```
 
 ## Project structure
 
@@ -275,6 +323,8 @@ The script indexes the included sample documents in a temporary database, evalua
 
 Do not assume reranking improves every metric. Compare the measured results for your dataset and model.
 
+The evaluation checks whether each question's expected text phrase appears in the retrieved passages. It reports Hit@1, Hit@k, and MRR; it is a lightweight regression check rather than a human-judged relevance benchmark. The reranking comparison uses the same phrase-match approach for both retrieval configurations.
+
 The standard evaluation script remains:
 
 ```bash
@@ -288,7 +338,8 @@ It evaluates the configured hybrid retrieval path without enabling a cross-encod
 | Method | Path | Description |
 | --- | --- | --- |
 | `GET` | `/health` | Liveness check; no authentication |
-| `GET` | `/ready` | Checks SQLite readiness; no authentication |\n| `GET` | `/observability/stats` | Process-local request and per-stage metrics; uses the same API-key protection as document management |
+| `GET` | `/ready` | Checks SQLite readiness; no authentication |
+| `GET` | `/observability/stats` | Process-local request and per-stage metrics; uses the same API-key protection as document management |
 | `POST` | `/documents` | Upload one file using multipart field `file` |
 | `GET` | `/documents` | List indexed documents |
 | `DELETE` | `/documents/{document_id}` | Delete a document and its chunks |
@@ -330,13 +381,6 @@ Inspect aggregate process-local metrics at `GET /observability/stats`. The endpo
 | `RERANKER_CANDIDATES` | `20` | Hybrid candidates passed to reranking |
 
 ## Tests, linting and evaluation
-
-```bash
-ruff check .
-ruff format --check .
-pytest -q
-python scripts/evaluate.py
-```
 
 GitHub Actions runs linting, formatting, tests, retrieval evaluation, and a Docker build. The evaluation uses 34 questions derived from the included fictional handbook. It is a small regression dataset, not an independent benchmark or evidence of production retrieval quality. Add separate documents and human-written questions before drawing broader conclusions.
 
