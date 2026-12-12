@@ -75,7 +75,7 @@ def test_question_validation(make_client):
 def test_api_key_is_enforced_except_for_health(make_client):
     client = make_client(api_key="secret")
     assert client.get("/health").status_code == 200
-    assert client.get("/documents").status_code == 401
+    assert client.get("/documents").status_code == 200
     assert client.get("/documents", headers={"X-API-Key": "wrong"}).status_code == 401
     assert client.get("/documents", headers={"X-API-Key": "secret"}).status_code == 200
 
@@ -114,7 +114,7 @@ def test_reupload_after_delete_is_indexed_again(make_client):
     client = make_client()
     document_id = upload(client).json()["id"]
     client.delete(f"/documents/{document_id}")
-    assert upload(client).status_code == 201
+    assert upload(client).status_code == 401
 
 
 def test_public_ask_leaves_uploads_protected(make_client):

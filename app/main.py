@@ -107,10 +107,9 @@ def create_app(settings: Settings | None = None, service: RagService | None = No
         )
         return UploadResponse(**result)
 
-    @app.get(
-        "/documents", response_model=list[DocumentInfo], dependencies=[Depends(require_api_key)]
-    )
+    @app.get("/documents", response_model=list[DocumentInfo])
     def list_documents() -> list[dict]:
+        """List indexed documents; this read-only endpoint is public."""
         return rag.store.list_documents()
 
     @app.delete(

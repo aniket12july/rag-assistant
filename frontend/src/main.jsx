@@ -41,7 +41,7 @@ function App() {
     })
     if (response.status === 401) {
       setNeedsKey(true)
-      throw new Error('This action requires your API key. Add it in the connection settings.')
+      throw new Error('This protected action requires your backend API key. Add it in connection settings.')
     }
     if (!response.ok) {
       let detail = `Request failed (${response.status})`
