@@ -74,10 +74,39 @@ def test_question_validation(make_client):
 
 def test_api_key_is_enforced_except_for_health(make_client):
     client = make_client(api_key="secret")
+
     assert client.get("/health").status_code == 200
+
+    # Document listing is now public.
     assert client.get("/documents").status_code == 200
-    assert client.get("/documents", headers={"X-API-Key": "wrong"}).status_code == 401
-    assert client.get("/documents", headers={"X-API-Key": "secret"}).status_code == 200
+    assert (
+        client.get(
+            "/documents",
+            headers={"X-API-Key": "wrong"},
+        ).status_code
+        == 200
+    )
+
+    # Upload and delete remain protected.
+    assert upload(client).status_code == 401
+
+    response = upload(
+        client,
+        headers={"X-API-Key": "secret"},
+    )
+    assert response.status_code == 201
+
+    document_id = response.json()["id"]
+
+    assert client.delete(f"/documents/{document_id}").status_code == 401
+
+    assert (
+        client.delete(
+            f"/documents/{document_id}",
+            headers={"X-API-Key": "secret"},
+        ).status_code
+        == 204
+    )
 
 
 def test_generator_failure_returns_502(make_client):
@@ -111,17 +140,52 @@ def test_changed_content_is_a_new_document(make_client):
 
 
 def test_reupload_after_delete_is_indexed_again(make_client):
-    client = make_client()
-    document_id = upload(client).json()["id"]
-    client.delete(f"/documents/{document_id}")
-    assert upload(client).status_code == 401
+    client = make_client(api_key="secret")
+    headers = {"X-API-Key": "secret"}
+
+    document_id = upload(
+        client,
+        headers=headers,
+    ).json()["id"]
+
+    client.delete(
+        f"/documents/{document_id}",
+        headers=headers,
+    )
+
+    assert (
+        upload(
+            client,
+            headers=headers,
+        ).status_code
+        == 201
+    )
 
 
 def test_public_ask_leaves_uploads_protected(make_client):
     client = make_client(api_key="secret", public_ask=True)
-    assert client.post("/ask", json={"question": "anything at all"}).status_code == 200
-    assert client.get("/documents").status_code == 401
+
+    assert (
+        client.post(
+            "/ask",
+            json={"question": "anything at all"},
+        ).status_code
+        == 200
+    )
+
+    # Public read-only access.
+    assert client.get("/documents").status_code == 200
+
+    # Upload still requires the API key.
     assert upload(client).status_code == 401
+
+    assert (
+        upload(
+            client,
+            headers={"X-API-Key": "secret"},
+        ).status_code
+        == 201
+    )
 
 
 def test_ask_is_rate_limited(make_client):
