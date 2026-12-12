@@ -1,8 +1,10 @@
 import hmac
 import logging
+from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Response, UploadFile
-from fastapi.responses import RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
 from app.config import Settings
@@ -63,8 +65,16 @@ def create_app(settings: Settings | None = None, service: RagService | None = No
         """Return process-local request and stage metrics; no prompts or document text."""
         return rag.observability.snapshot()
 
+    frontend_dist = Path(__file__).resolve().parent.parent / "frontend" / "dist"
+    assets_dir = frontend_dist / "assets"
+    if assets_dir.is_dir():
+        app.mount("/assets", StaticFiles(directory=assets_dir), name="frontend-assets")
+
     @app.get("/", include_in_schema=False)
-    def root() -> RedirectResponse:
+    def root() -> Response:
+        index_file = frontend_dist / "index.html"
+        if index_file.is_file():
+            return FileResponse(index_file)
         return RedirectResponse("/docs")
 
     @app.post(

@@ -1,17 +1,19 @@
 ![CI](https://github.com/aniket12july/rag-assistant/actions/workflows/ci.yml/badge.svg)
 
-**Live demo:** https://rag-assistant-zwzc.onrender.com/docs  
+**Live application:** https://rag-assistant-zwzc.onrender.com/  
+**API documentation:** https://rag-assistant-zwzc.onrender.com/docs  
 The free service may take around a minute to wake after inactivity. Uploaded files are not persistent on Render Free; see [deployment notes](docs/deploy-render.md).
 
 # RAG Assistant
 
-A document-question-answering API built with FastAPI. Upload PDF, Markdown, or plain-text documents, retrieve relevant passages with hybrid search, and generate an answer grounded in those passages. The API returns the source passages with each answer so users can inspect where the response came from.
+A document-question-answering application with a React frontend and FastAPI backend. Upload PDF, Markdown, or plain-text documents, retrieve relevant passages with hybrid search, and generate an answer grounded in those passages. The API returns the source passages with each answer so users can inspect where the response came from.
 
 The default configuration runs locally without external API credentials using hashing-based embeddings and extractive answers. Optional OpenAI-compatible or Anthropic language-model integrations provide generated answers, OpenAI embeddings provide semantic vectors, and an optional local cross-encoder can rerank retrieved passages.
 
 ## Features
 
-- **Document ingestion:** upload `.pdf`, `.md`, and `.txt` files through the API.
+- **React web application:** chat with your documents, upload and manage files, inspect retrieved passages, and monitor pipeline metrics.
+- **Document ingestion:** upload `.pdf`, `.md`, and `.txt` files through the API or web application.
 - **PDF text extraction:** extract text from ordinary text-based PDFs with `pypdf`. Scanned/image-only PDFs are not OCR-processed.
 - **Chunking:** paragraph-aware text chunking with configurable size and overlap.
 - **Duplicate detection:** content fingerprints prevent identical documents from being indexed repeatedly for the same embedding model and chunk settings.
@@ -62,6 +64,10 @@ The `score` returned by the API is the fused retrieval score when reranking is d
 ## Project structure
 
 ```text
+frontend/
+  src/main.jsx       React application and views
+  src/styles.css     application styling
+  vite.config.js     development API proxy
 app/
   chunking.py       paragraph-aware chunking
   config.py         environment settings and validation
@@ -84,9 +90,17 @@ docs/                     deployment guides
 
 ## Run locally
 
-Python 3.12 is used by CI.
+Python 3.12 is used by CI. The React frontend requires Node.js 20 or newer.
 
-### 1. Create an environment and install dependencies
+### 1. Install frontend dependencies
+
+```powershell
+cd frontend
+npm install
+cd ..
+```
+
+### 2. Create a Python environment and install dependencies
 
 Windows PowerShell:
 
@@ -104,13 +118,32 @@ source .venv/bin/activate
 python -m pip install -r requirements-dev.txt
 ```
 
-### 2. Start the API
+### 3. Start the backend and frontend
+
+Terminal 1 — FastAPI backend:
 
 ```bash
-uvicorn app.main:create_app --factory --reload
+uvicorn app.main:create_app --factory --reload --env-file .env
 ```
 
-Open http://127.0.0.1:8000/docs for interactive API documentation.
+Terminal 2 — React development server:
+
+```bash
+cd frontend
+npm run dev
+```
+
+Open http://127.0.0.1:5173 for the application. Vite proxies API requests to FastAPI at port 8000. The interactive API documentation remains at http://127.0.0.1:8000/docs.
+
+### Production build
+
+```bash
+cd frontend
+npm run build
+cd ..
+```
+
+FastAPI serves the built React application from `/` when `frontend/dist` exists. The Dockerfile builds the frontend and packages it with the API, so Render's existing Docker deployment serves both from the same URL.
 
 The application reads environment variables. To use a `.env` file, install/use the Uvicorn dotenv support and start with:
 
@@ -118,7 +151,7 @@ The application reads environment variables. To use a `.env` file, install/use t
 uvicorn app.main:create_app --factory --reload --env-file .env
 ```
 
-Copy `.env.example` to `.env` to see the available settings. The default setup needs no API key and uses local hashing embeddings with extractive answers.
+Copy `.env.example` to `.env` to see the available settings. The default setup needs no API key and uses local hashing embeddings with extractive answers. If `API_KEY` is configured, enter that backend key using the key icon in the web application; do not enter your Gemini provider key there.
 
 ## Upload and ask questions
 

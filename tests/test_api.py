@@ -14,6 +14,12 @@ def test_health(make_client):
     assert make_client().get("/health").json() == {"status": "ok"}
 
 
+def test_root_falls_back_to_api_docs_when_frontend_is_not_built(make_client):
+    response = make_client().get("/", follow_redirects=False)
+    assert response.status_code == 307
+    assert response.headers["location"] == "/docs"
+
+
 def test_upload_list_and_delete(make_client):
     client = make_client()
     response = upload(client)

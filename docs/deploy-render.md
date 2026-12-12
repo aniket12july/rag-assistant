@@ -26,7 +26,7 @@ Know the limits before you start. A free service spins down after about 15 minut
    | `ASK_RATE_LIMIT_PER_MINUTE` | `20` (protects your free model quota) |
    | `SEED_DIR` | `sample_docs` |
 
-5. Deploy. When the log shows "Application startup complete", open `https://<your-service>.onrender.com/docs`. The first request after idle time takes about a minute.
+5. Deploy. The Dockerfile builds the React frontend and serves it from `https://<your-service>.onrender.com/`. The API documentation remains at `https://<your-service>.onrender.com/docs`. The first request after idle time takes about a minute.
 
 ## Notes
 
