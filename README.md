@@ -60,6 +60,18 @@ The default configuration runs locally without external API credentials using ha
 - **Evaluation:** evaluate retrieval against 34 questions in the included fictional handbook dataset.
 - **Operational basics:** API-key protection, optional public question endpoint, rate limiting, health/readiness endpoints, request IDs, per-stage latency metrics, structured request traces, Docker support, and a Render deployment guide.
 
+## Application screenshots
+
+The deployed interface includes document chat, source-grounded answers, document management, and pipeline monitoring.
+
+| Chat workspace | Grounded answers |
+| --- | --- |
+| ![NexusRAG chat workspace](docs/images/application-overview.webp) | ![Grounded answer with retrieved sources](docs/images/grounded-answers.webp) |
+
+| Knowledge base | Pipeline observability |
+| --- | --- |
+| ![Document knowledge base](docs/images/knowledge-base.webp) | ![RAG pipeline observability dashboard](docs/images/pipeline-observability.webp) |
+
 ## Architecture
 
 ```mermaid
