@@ -8,6 +8,7 @@ from starlette.concurrency import run_in_threadpool
 from app.config import Settings
 from app.embeddings import get_embedder
 from app.llm import get_generator
+from app.observability import new_request_id
 from app.ratelimit import RateLimiter
 from app.schemas import AskRequest, AskResponse, DocumentInfo, Source, UploadResponse
 from app.service import EmptyDocument, RagService, UnsupportedFileType
@@ -53,6 +54,14 @@ def create_app(settings: Settings | None = None, service: RagService | None = No
             logger.exception("Readiness check failed")
             raise HTTPException(503, "The document store is unavailable.") from exc
         return {"status": "ready", "database": "ok"}
+
+    @app.get(
+        "/observability/stats",
+        dependencies=[Depends(require_api_key)],
+    )
+    def observability_stats() -> dict:
+        """Return process-local request and stage metrics; no prompts or document text."""
+        return rag.observability.snapshot()
 
     @app.get("/", include_in_schema=False)
     def root() -> RedirectResponse:
@@ -105,14 +114,20 @@ def create_app(settings: Settings | None = None, service: RagService | None = No
     ask_dependencies = [] if settings.public_ask else [Depends(require_api_key)]
 
     @app.post("/ask", response_model=AskResponse, dependencies=ask_dependencies)
-    def ask(request: AskRequest) -> AskResponse:
+    def ask(request: AskRequest, response: Response) -> AskResponse:
         if not limiter.allow():
             raise HTTPException(429, "Too many questions right now. Try again in a minute.")
+        request_id = new_request_id()
+        response.headers["X-Request-ID"] = request_id
         try:
-            result = rag.ask(request.question, request.top_k)
+            result = rag.ask(request.question, request.top_k, request_id=request_id)
         except Exception as exc:
             logger.exception("Question answering failed")
-            raise HTTPException(502, "The embedding or language model request failed.") from exc
+            raise HTTPException(
+                502,
+                "The embedding or language model request failed.",
+                headers={"X-Request-ID": request_id},
+            ) from exc
         return AskResponse(
             answer=result.answer,
             sources=[

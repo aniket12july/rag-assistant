@@ -147,3 +147,50 @@ def test_invalid_pdf_returns_validation_error(make_client):
     response = upload(make_client(), name="broken.pdf", data=b"this is not a PDF")
     assert response.status_code == 422
     assert "valid PDF" in response.json()["detail"]
+
+
+def test_ask_returns_request_id_and_records_stage_metrics(make_client):
+    client = make_client()
+    upload(client)
+    response = client.post("/ask", json={"question": "How many days of annual leave?"})
+
+    assert response.status_code == 200
+    assert response.headers["X-Request-ID"]
+    stats = client.get("/observability/stats")
+    assert stats.status_code == 200
+    body = stats.json()
+    assert body["scope"] == "current_process"
+    assert body["request_count"] == 1
+    assert body["stages"]["query_embedding"]["count"] == 1
+    assert body["stages"]["hybrid_retrieval"]["count"] == 1
+    assert body["stages"]["generation"]["count"] == 1
+    trace = body["recent_requests"][-1]
+    assert trace["request_id"] == response.headers["X-Request-ID"]
+    assert trace["source_count"] > 0
+    assert trace["sources"][0]["document_id"] == 1
+    assert "question" not in trace
+    assert "text" not in trace
+
+
+def test_observability_stats_requires_api_key(make_client):
+    client = make_client(api_key="secret")
+    assert client.get("/observability/stats").status_code == 401
+    response = client.get("/observability/stats", headers={"X-API-Key": "secret"})
+    assert response.status_code == 200
+
+
+def test_generation_failure_is_counted_in_observability(make_client):
+    class Broken:
+        def answer(self, question, passages):
+            raise RuntimeError("sensitive provider detail")
+
+    client = make_client(generator=Broken())
+    upload(client)
+    response = client.post("/ask", json={"question": "annual leave days"})
+    assert response.status_code == 502
+    stats = client.get("/observability/stats").json()
+    assert stats["stages"]["generation"]["errors"] == 1
+    trace = stats["recent_requests"][-1]
+    assert trace["error_stage"] == "generation"
+    assert trace["error_type"] == "RuntimeError"
+    assert "sensitive provider detail" not in str(trace)

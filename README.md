@@ -21,7 +21,7 @@ The default configuration runs locally without external API credentials using ha
 - **Source attribution:** return the retrieved passages, filenames, document IDs, chunk positions, and scores.
 - **Document management:** list and delete indexed documents.
 - **Evaluation:** evaluate retrieval against 34 questions in the included fictional handbook dataset.
-- **Operational basics:** API-key protection, optional public question endpoint, rate limiting, health/readiness endpoints, Docker support, and a Render deployment guide.
+- **Operational basics:** API-key protection, optional public question endpoint, rate limiting, health/readiness endpoints, request IDs, per-stage latency metrics, structured request traces, Docker support, and a Render deployment guide.
 
 ## Architecture
 
@@ -159,7 +159,7 @@ Example response shape:
 }
 ```
 
-The exact answer and scores depend on the configured models and indexed documents.
+The exact answer and scores depend on the configured models and indexed documents. Each `/ask` response also includes an `X-Request-ID` header for tracing that request.
 
 ## Configure a language model and semantic embeddings
 
@@ -255,7 +255,7 @@ It evaluates the configured hybrid retrieval path without enabling a cross-encod
 | Method | Path | Description |
 | --- | --- | --- |
 | `GET` | `/health` | Liveness check; no authentication |
-| `GET` | `/ready` | Checks SQLite readiness; no authentication |
+| `GET` | `/ready` | Checks SQLite readiness; no authentication |\n| `GET` | `/observability/stats` | Process-local request and per-stage metrics; uses the same API-key protection as document management |
 | `POST` | `/documents` | Upload one file using multipart field `file` |
 | `GET` | `/documents` | List indexed documents |
 | `DELETE` | `/documents/{document_id}` | Delete a document and its chunks |
@@ -265,6 +265,12 @@ It evaluates the configured hybrid retrieval path without enabling a cross-encod
 Upload responses use HTTP 201 for a newly indexed document and HTTP 200 when duplicate content is detected. Unsupported file types return 415, invalid/empty documents return 422, and files exceeding `MAX_UPLOAD_MB` return 413.
 
 Set `API_KEY` to require an `X-API-Key` header for document management and, by default, `/ask`. `PUBLIC_ASK=true` makes `/ask` public while uploads and deletes remain protected. `ASK_RATE_LIMIT_PER_MINUTE` sets an in-memory per-process question limit; `0` disables it.
+
+## Observability
+
+Every `/ask` request receives an `X-Request-ID` response header. The application records elapsed time for query embedding, hybrid retrieval, optional reranking, and answer generation. It emits one structured JSON trace log per request with stage timings, total measured time, source chunk references (document ID, chunk position, and score), and the failed stage and exception type (if an error occurred).
+
+Inspect aggregate process-local metrics at `GET /observability/stats`. The endpoint is protected by `API_KEY` when configured. Metrics are held in memory for the lifetime of the process; the endpoint includes the latest 100 request traces. They reset when the process restarts and are not shared between multiple workers or instances. Prompts and retrieved document text are not included in traces.
 
 ## Environment variables
 
@@ -333,7 +339,7 @@ Keep cross-encoder reranking disabled on small/free hosting instances unless you
 ## Possible future improvements
 
 - OCR for scanned PDFs.
-- Retrieval and generation tracing with per-stage latency and error reporting.
+- Persistent metrics and distributed tracing across restarts and multiple instances.
 - Streaming answers and conversation memory.
 - Per-user authentication and document permissions.
 - A persistent vector index for larger corpora.
