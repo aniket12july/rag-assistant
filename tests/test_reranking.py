@@ -53,9 +53,7 @@ def test_service_uses_candidate_pool_then_returns_requested_k(tmp_path):
     vectors = embedder.embed(passages)
     store.add_document("policy.txt", passages, vectors, embedder.name)
     reranker = FakeReranker()
-    service = RagService(
-        settings, store, embedder, ExtractiveGenerator(), reranker=reranker
-    )
+    service = RagService(settings, store, embedder, ExtractiveGenerator(), reranker=reranker)
 
     results = service.retrieve("policy", 2)
 

@@ -88,9 +88,7 @@ class RagService:
             if self.reranker is not None
             else requested_k
         )
-        hits = self.store.search(
-            query_vec, self.embedder.name, candidate_k, query_text=question
-        )
+        hits = self.store.search(query_vec, self.embedder.name, candidate_k, query_text=question)
         if self.reranker is not None:
             hits = self.reranker.rerank(question, hits)
         return hits[:requested_k]
