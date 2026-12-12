@@ -22,6 +22,9 @@ class Settings:
     seed_dir: str = ""
     public_ask: bool = False
     ask_rate_limit_per_minute: int = 0
+    reranker_provider: str = "none"
+    reranker_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+    reranker_candidates: int = 20
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -40,6 +43,11 @@ class Settings:
             seed_dir=env.get("SEED_DIR", "").strip(),
             public_ask=env.get("PUBLIC_ASK", "false").strip().lower() in {"1", "true", "yes"},
             ask_rate_limit_per_minute=int(env.get("ASK_RATE_LIMIT_PER_MINUTE", "0")),
+            reranker_provider=env.get("RERANKER_PROVIDER", "none").strip().lower(),
+            reranker_model=env.get(
+                "RERANKER_MODEL", "cross-encoder/ms-marco-MiniLM-L-6-v2"
+            ).strip(),
+            reranker_candidates=int(env.get("RERANKER_CANDIDATES", "20")),
         )
         settings.validate()
         return settings
@@ -63,3 +71,9 @@ class Settings:
             raise ConfigError("TOP_K must be between 1 and 20")
         if self.max_upload_mb < 1:
             raise ConfigError("MAX_UPLOAD_MB must be at least 1")
+        if self.reranker_provider not in {"none", "cross_encoder"}:
+            raise ConfigError("RERANKER_PROVIDER must be 'none' or 'cross_encoder'")
+        if self.reranker_provider == "cross_encoder" and not self.reranker_model:
+            raise ConfigError("RERANKER_MODEL is required when reranking is enabled")
+        if self.reranker_candidates < self.top_k or self.reranker_candidates > 100:
+            raise ConfigError("RERANKER_CANDIDATES must be between TOP_K and 100")

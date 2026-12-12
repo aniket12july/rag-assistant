@@ -35,3 +35,13 @@ def test_top_k_cannot_exceed_api_limit():
 def test_upload_limit_must_be_positive():
     with pytest.raises(ConfigError):
         Settings(max_upload_mb=0).validate()
+
+
+def test_reranker_settings_validate_candidate_count():
+    with pytest.raises(ConfigError, match="RERANKER_CANDIDATES"):
+        Settings(top_k=5, reranker_candidates=4).validate()
+
+
+def test_reranker_provider_must_be_supported():
+    with pytest.raises(ConfigError, match="RERANKER_PROVIDER"):
+        Settings(reranker_provider="unknown").validate()

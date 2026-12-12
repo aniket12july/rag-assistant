@@ -32,4 +32,4 @@ Know the limits before you start. A free service spins down after about 15 minut
 
 - Anyone with the URL can spend your model quota through `/ask`. The rate limit caps this, but keep it low and use a key you can revoke.
 - Free model tiers may log prompts, so only index non-sensitive documents.
-- Persistent storage needs a paid disk or a managed database. For an always-on free machine you manage yourself, Oracle Cloud's Always Free VMs are an option, but you must set up Docker, HTTPS and updates.
+- Keep `RERANKER_PROVIDER=none` on Render Free. Cross-encoder inference adds PyTorch, model storage, RAM and CPU requirements; test it locally or on a separately provisioned service first.\r\n- Persistent storage needs a paid disk or a managed database. For an always-on free machine you manage yourself, Oracle Cloud's Always Free VMs are an option, but you must set up Docker, HTTPS and updates.

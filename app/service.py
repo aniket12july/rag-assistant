@@ -10,6 +10,7 @@ from app.chunking import chunk_text
 from app.config import Settings
 from app.embeddings import Embedder
 from app.llm import Generator
+from app.reranking import CrossEncoderReranker, Reranker
 from app.store import Hit, Store
 
 SUPPORTED_SUFFIXES = {".txt", ".md", ".pdf"}
@@ -46,12 +47,20 @@ def extract_text(filename: str, data: bytes) -> str:
 
 class RagService:
     def __init__(
-        self, settings: Settings, store: Store, embedder: Embedder, generator: Generator
+        self,
+        settings: Settings,
+        store: Store,
+        embedder: Embedder,
+        generator: Generator,
+        reranker: Reranker | None = None,
     ) -> None:
         self.settings = settings
         self.store = store
         self.embedder = embedder
         self.generator = generator
+        self.reranker = reranker
+        if self.reranker is None and settings.reranker_provider == "cross_encoder":
+            self.reranker = CrossEncoderReranker(settings.reranker_model)
 
     def ingest(self, filename: str, data: bytes) -> dict:
         text = extract_text(filename, data)
@@ -73,9 +82,18 @@ class RagService:
 
     def retrieve(self, question: str, k: int | None = None) -> list[Hit]:
         query_vec = self.embedder.embed([question])[0]
-        return self.store.search(
-            query_vec, self.embedder.name, k or self.settings.top_k, query_text=question
+        requested_k = k or self.settings.top_k
+        candidate_k = (
+            max(self.settings.reranker_candidates, requested_k)
+            if self.reranker is not None
+            else requested_k
         )
+        hits = self.store.search(
+            query_vec, self.embedder.name, candidate_k, query_text=question
+        )
+        if self.reranker is not None:
+            hits = self.reranker.rerank(question, hits)
+        return hits[:requested_k]
 
     def ask(self, question: str, k: int | None = None) -> Answer:
         hits = self.retrieve(question, k)

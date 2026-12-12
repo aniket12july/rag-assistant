@@ -172,6 +172,12 @@ class Store:
         scored.sort(key=lambda item: (-item[0], item[1]))
         return [index for score, index in scored if score > 0]
 
+    def close(self) -> None:
+        """Close the SQLite connection and release its file handle."""
+        with self._lock:
+            self._db.close()
+            self._cache.clear()
+
     def ping(self) -> bool:
         """Check that the SQLite connection can execute a trivial query."""
         with self._lock:

@@ -1,128 +1,341 @@
 ![CI](https://github.com/aniket12july/rag-assistant/actions/workflows/ci.yml/badge.svg)
 
-Live demo: https://rag-assistant-zwzc.onrender.com/docs (free tier, so the first request can take about a minute to wake)
+**Live demo:** https://rag-assistant-zwzc.onrender.com/docs  
+The free service may take around a minute to wake after inactivity. Uploaded files are not persistent on Render Free; see [deployment notes](docs/deploy-render.md).
+
 # RAG Assistant
 
-A small REST service that answers questions from documents you upload. You upload `.txt`, `.md` or `.pdf` files, the service splits them into chunks and stores their embeddings, and `/ask` retrieves the most relevant chunks and has a language model answer from them, with the source passages returned alongside the answer.
+A document-question-answering API built with FastAPI. Upload PDF, Markdown, or plain-text documents, retrieve relevant passages with hybrid search, and generate an answer grounded in those passages. The API returns the source passages with each answer so users can inspect where the response came from.
 
-It runs with no API key (local embeddings, extractive answers) and switches to OpenAI or Anthropic through environment variables.
+The default configuration runs locally without external API credentials using hashing-based embeddings and extractive answers. Optional OpenAI-compatible or Anthropic language-model integrations provide generated answers, OpenAI embeddings provide semantic vectors, and an optional local cross-encoder can rerank retrieved passages.
+
+## Features
+
+- **Document ingestion:** upload `.pdf`, `.md`, and `.txt` files through the API.
+- **PDF text extraction:** extract text from ordinary text-based PDFs with `pypdf`. Scanned/image-only PDFs are not OCR-processed.
+- **Chunking:** paragraph-aware text chunking with configurable size and overlap.
+- **Duplicate detection:** content fingerprints prevent identical documents from being indexed repeatedly for the same embedding model and chunk settings.
+- **Hybrid retrieval:** combine vector similarity and BM25-style lexical ranking using Reciprocal Rank Fusion (RRF).
+- **Optional cross-encoder reranking:** rerank a larger candidate pool locally with Sentence Transformers. Disabled by default.
+- **Grounded answer generation:** use extractive answers by default, or configure OpenAI-compatible or Anthropic models.
+- **Source attribution:** return the retrieved passages, filenames, document IDs, chunk positions, and scores.
+- **Document management:** list and delete indexed documents.
+- **Evaluation:** evaluate retrieval against 34 questions in the included fictional handbook dataset.
+- **Operational basics:** API-key protection, optional public question endpoint, rate limiting, health/readiness endpoints, Docker support, and a Render deployment guide.
 
 ## Architecture
 
 ```mermaid
 flowchart TD
-    A[Document upload] --> B[Text extraction]
+    A[PDF / TXT / MD upload] --> B[Text extraction]
     B --> C[Paragraph-aware chunking]
     C --> D[Embedding generation]
     D --> E[(SQLite: chunks and vectors)]
-    Q[User question] --> V[Question embedding]
-    Q --> K[BM25-style keyword ranking]
-    V --> R[Reciprocal Rank Fusion]
-    K --> R
+
+    Q[User question] --> V[Query embedding]
+    Q --> L[BM25-style lexical search]
+    V --> R[Vector search]
     E --> R
-    R --> L[LLM answer generation]
-    L --> O[Answer with source passages]
+    E --> L
+    R --> F[Reciprocal Rank Fusion]
+    L --> F
+    F --> G[Candidate passages]
+    G --> H{Reranker enabled?}
+    H -->|Yes| I[Cross-encoder reranking]
+    H -->|No| J[Top passages]
+    I --> J
+    J --> K[LLM / extractive answer]
+    K --> O[Answer + source passages]
 ```
 
-## How it works
+## Retrieval pipeline
 
+1. The question is embedded using the configured embedding provider.
+2. The store ranks chunks using vector similarity and BM25-style lexical matching.
+3. Reciprocal Rank Fusion combines the two ranked lists. It combines ranks rather than comparing raw scores from different retrieval methods.
+4. If cross-encoder reranking is enabled, the top `RERANKER_CANDIDATES` passages are scored against the question and reordered.
+5. The first `top_k` passages are sent to the answer generator.
+6. The response includes the answer and its source passages.
+
+The `score` returned by the API is the fused retrieval score when reranking is disabled, and the cross-encoder relevance score when reranking is enabled. These scores are not calibrated probabilities and should not be compared across modes.
+
+## Project structure
+
+```text
+app/
+  chunking.py       paragraph-aware chunking
+  config.py         environment settings and validation
+  embeddings.py     local hashing and OpenAI embedding providers
+  llm.py            extractive, OpenAI-compatible and Anthropic generators
+  main.py           FastAPI routes and request handling
+  ratelimit.py      in-memory question rate limiter
+  reranking.py      optional lazy-loaded cross-encoder reranker
+  schemas.py        API request and response models
+  service.py        ingestion, retrieval and answer orchestration
+  store.py          SQLite persistence, vector search, lexical search and RRF
+scripts/
+  evaluate.py             retrieval evaluation
+  compare_reranking.py    hybrid-only vs cross-encoder comparison
+tests/                    automated tests
+sample_docs/              fictional handbook used by the demo and evaluation
+eval/questions.json       34 expected-answer retrieval checks
+docs/                     deployment guides
 ```
-upload -> extract text -> chunk -> embed -> SQLite (text + vectors)
-ask    -> embed question -> vector + BM25-style keyword ranking -> reciprocal-rank fusion
-       -> LLM answers from retrieved passages -> answer + source passages
-```
-
-- `app/chunking.py`: paragraph-aware chunking with word-boundary overlap for long paragraphs
-- `app/embeddings.py`: `HashingEmbedder` (offline, word-overlap matching) and `OpenAIEmbedder` (semantic)
-- `app/store.py`: SQLite storage, vector similarity, BM25-style lexical ranking and reciprocal-rank fusion (RRF)
-- `app/llm.py`: `ExtractiveGenerator`, `OpenAIGenerator`, `AnthropicGenerator`
-- `app/service.py`: ingestion and question answering
-- `app/main.py`: FastAPI app, optional `X-API-Key` authentication
-
-Model names are never hardcoded. Set `LLM_MODEL` and `EMBEDDING_MODEL` to current names from your provider.
 
 ## Run locally
 
+Python 3.12 is used by CI.
+
+### 1. Create an environment and install dependencies
+
+Windows PowerShell:
+
+```powershell
+py -3.12 -m venv .venv
+.venv\Scripts\Activate.ps1
+python -m pip install -r requirements-dev.txt
+```
+
+macOS/Linux:
+
 ```bash
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements-dev.txt
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements-dev.txt
+```
+
+### 2. Start the API
+
+```bash
 uvicorn app.main:create_app --factory --reload
 ```
 
-To load settings from a `.env` file, add `--env-file .env` to the uvicorn command. The app reads environment variables only and does not load `.env` by itself (Docker Compose does load it).
+Open http://127.0.0.1:8000/docs for interactive API documentation.
 
-Open http://localhost:8000/docs for the interactive API, or use curl:
+The application reads environment variables. To use a `.env` file, install/use the Uvicorn dotenv support and start with:
 
 ```bash
-curl -F "file=@sample_docs/northwind_handbook.md" localhost:8000/documents
-curl -X POST localhost:8000/ask -H "Content-Type: application/json" \
-  -d '{"question": "How many days of annual leave do employees get?"}'
+uvicorn app.main:create_app --factory --reload --env-file .env
 ```
 
-## Use a real language model
+Copy `.env.example` to `.env` to see the available settings. The default setup needs no API key and uses local hashing embeddings with extractive answers.
 
-Copy `.env.example` to `.env`, set values like the ones below, and start the server with `--env-file .env`:
+## Upload and ask questions
 
-```
-LLM_PROVIDER=anthropic          # or openai
-LLM_MODEL=<current model name>
-ANTHROPIC_API_KEY=...
-EMBEDDING_PROVIDER=openai       # semantic search; local embeddings only match shared words
-EMBEDDING_MODEL=<current embedding model name>
-OPENAI_API_KEY=...
+Upload a Markdown file:
+
+```bash
+curl -F "file=@sample_docs/northwind_handbook.md" http://localhost:8000/documents
 ```
 
-Any OpenAI-compatible provider also works: set `LLM_PROVIDER=openai`, `OPENAI_BASE_URL` and the provider's key. Answer generation has been tested this way with Google Gemini's OpenAI-compatible endpoint.
+Upload a PDF:
 
-If you change the embedding provider or model, re-upload your documents. Vectors from different embedders are stored separately and are never compared.
+```bash
+curl -F "file=@./handbook.pdf" http://localhost:8000/documents
+```
 
-## Endpoints
+Ask a question:
 
-| Method | Path | Purpose |
+```bash
+curl -X POST http://localhost:8000/ask \
+  -H "Content-Type: application/json" \
+  -d '{"question":"How many days of annual leave do employees receive?","top_k":4}'
+```
+
+Example response shape:
+
+```json
+{
+  "answer": "Employees receive 28 days of annual leave.",
+  "sources": [
+    {
+      "document_id": 1,
+      "filename": "northwind_handbook.md",
+      "chunk_position": 3,
+      "score": 0.03,
+      "text": "Full-time employees receive 28 days..."
+    }
+  ]
+}
+```
+
+The exact answer and scores depend on the configured models and indexed documents.
+
+## Configure a language model and semantic embeddings
+
+Copy `.env.example` to `.env`.
+
+For an OpenAI-compatible answer model:
+
+```env
+LLM_PROVIDER=openai
+LLM_MODEL=<provider-model-id>
+OPENAI_API_KEY=<your-api-key>
+```
+
+For Anthropic answer generation:
+
+```env
+LLM_PROVIDER=anthropic
+LLM_MODEL=<provider-model-id>
+ANTHROPIC_API_KEY=<your-api-key>
+```
+
+For semantic embeddings:
+
+```env
+EMBEDDING_PROVIDER=openai
+EMBEDDING_MODEL=<embedding-model-id>
+OPENAI_API_KEY=<your-api-key>
+```
+
+An OpenAI-compatible endpoint can be configured with `OPENAI_BASE_URL`, for example Google's Gemini OpenAI-compatible endpoint. Set the model ID and API key issued by the provider. The project uses the OpenAI SDK for this compatible route.
+
+If you change the embedding provider or model, re-upload documents so their vectors are generated with the new embedder. Vectors from different embedding models are stored separately and are not mixed in one search.
+
+## Enable cross-encoder reranking locally (optional)
+
+Cross-encoder reranking is optional and disabled by default. It adds PyTorch and Sentence Transformers, so it can use substantially more RAM, CPU, disk space, and startup/download time than the default configuration.
+
+Install the extra dependencies:
+
+```powershell
+python -m pip install -r requirements-reranker.txt
+```
+
+Enable it in the current PowerShell session:
+
+```powershell
+$env:RERANKER_PROVIDER = "cross_encoder"
+$env:RERANKER_CANDIDATES = "20"
+```
+
+Optionally choose a different Sentence Transformers cross-encoder model:
+
+```powershell
+$env:RERANKER_MODEL = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+```
+
+Start the API:
+
+```powershell
+uvicorn app.main:create_app --factory --reload
+```
+
+The model is loaded lazily when the first question invokes reranking. The initial use downloads the model if it is not already cached. The default configuration (`RERANKER_PROVIDER=none`) does not import or load the optional model.
+
+`RERANKER_CANDIDATES` controls how many hybrid-search results are passed to the reranker before the final `top_k` passages are selected. It must be at least `TOP_K` and no greater than 100.
+
+### Compare retrieval before and after reranking
+
+With the optional dependencies installed, run:
+
+```powershell
+python scripts/compare_reranking.py
+```
+
+The script indexes the included sample documents in a temporary database, evaluates the same question set against hybrid retrieval alone and hybrid retrieval followed by cross-encoder reranking, and reports:
+
+- **Hit@1:** whether a relevant passage is ranked first.
+- **Hit@k:** whether a relevant passage appears within the configured top-k results.
+- **MRR:** mean reciprocal rank of the first relevant passage within top-k.
+
+Do not assume reranking improves every metric. Compare the measured results for your dataset and model.
+
+The standard evaluation script remains:
+
+```bash
+python scripts/evaluate.py
+```
+
+It evaluates the configured hybrid retrieval path without enabling a cross-encoder.
+
+## API endpoints
+
+| Method | Path | Description |
 | --- | --- | --- |
-| GET | `/health` | Liveness check (no auth) |
-| GET | `/ready` | Readiness check including SQLite availability (no auth) |
-| POST | `/documents` | Upload a file (multipart field `file`). Returns 201, or 200 with `"duplicate": true` if identical content is already indexed |
-| GET | `/documents` | List documents |
-| DELETE | `/documents/{id}` | Delete a document and its chunks |
-| POST | `/ask` | `{"question": "...", "top_k": 4}` returns `answer` and `sources` |
+| `GET` | `/health` | Liveness check; no authentication |
+| `GET` | `/ready` | Checks SQLite readiness; no authentication |
+| `POST` | `/documents` | Upload one file using multipart field `file` |
+| `GET` | `/documents` | List indexed documents |
+| `DELETE` | `/documents/{document_id}` | Delete a document and its chunks |
+| `POST` | `/ask` | Ask a question and receive an answer with sources |
+| `GET` | `/docs` | Interactive Swagger API documentation |
 
-Set `API_KEY` to require an `X-API-Key` header on everything except `/health`.
+Upload responses use HTTP 201 for a newly indexed document and HTTP 200 when duplicate content is detected. Unsupported file types return 415, invalid/empty documents return 422, and files exceeding `MAX_UPLOAD_MB` return 413.
 
-## Tests, lint and evaluation
+Set `API_KEY` to require an `X-API-Key` header for document management and, by default, `/ask`. `PUBLIC_ASK=true` makes `/ask` public while uploads and deletes remain protected. `ASK_RATE_LIMIT_PER_MINUTE` sets an in-memory per-process question limit; `0` disables it.
+
+## Environment variables
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `DATA_DIR` | `./data` | Directory containing the SQLite database |
+| `EMBEDDING_PROVIDER` | `local` | `local` hashing embeddings or `openai` |
+| `EMBEDDING_MODEL` | empty | Required for OpenAI embeddings |
+| `LLM_PROVIDER` | `extractive` | `extractive`, `openai`, or `anthropic` |
+| `LLM_MODEL` | empty | Required for hosted LLM providers |
+| `OPENAI_API_KEY` | empty | OpenAI or compatible-provider key |
+| `OPENAI_BASE_URL` | empty | Optional OpenAI-compatible API base URL |
+| `ANTHROPIC_API_KEY` | empty | Anthropic API key |
+| `API_KEY` | empty | Optional API authentication key |
+| `PUBLIC_ASK` | `false` | Allow unauthenticated `/ask` requests |
+| `ASK_RATE_LIMIT_PER_MINUTE` | `0` | In-memory request limit; zero disables it |
+| `TOP_K` | `4` | Number of passages returned to answer generation (1–20) |
+| `CHUNK_SIZE` | `800` | Chunk size in words |
+| `CHUNK_OVERLAP` | `100` | Chunk overlap in words |
+| `MAX_UPLOAD_MB` | `10` | Maximum upload size |
+| `SEED_DIR` | empty | Optional directory indexed at application startup |
+| `RERANKER_PROVIDER` | `none` | `none` or `cross_encoder` |
+| `RERANKER_MODEL` | `cross-encoder/ms-marco-MiniLM-L-6-v2` | Sentence Transformers model name |
+| `RERANKER_CANDIDATES` | `20` | Hybrid candidates passed to reranking |
+
+## Tests, linting and evaluation
 
 ```bash
-ruff check . && ruff format --check .
+ruff check .
+ruff format --check .
 pytest -q
 python scripts/evaluate.py
 ```
 
-The evaluation ingests `sample_docs/` into a throwaway database and checks whether the expected answer phrase appears in the retrieved chunks for each of 34 questions in `eval/questions.json`. It reports Hit@1, Hit@k and mean reciprocal rank (MRR). Results depend on the selected embedding provider and retrieval settings; run the script locally to reproduce them:
-
-The evaluation set is a small regression suite, not a general benchmark. Its questions are based on the included fictional handbook, so add independent documents and human-written questions before using the scores as evidence of production retrieval quality. Hybrid retrieval combines ranked results rather than comparing raw keyword and vector scores, and the API's `score` field is the fused retrieval score.
+GitHub Actions runs linting, formatting, tests, retrieval evaluation, and a Docker build. The evaluation uses 34 questions derived from the included fictional handbook. It is a small regression dataset, not an independent benchmark or evidence of production retrieval quality. Add separate documents and human-written questions before drawing broader conclusions.
 
 ## Docker
+
+Build and start with Docker Compose:
 
 ```bash
 docker compose up --build
 ```
 
-The image uses a slim Python base, runs as a non-root user, stores data in the `/data` volume, and listens on `$PORT` (default 8000). Free deployment on Render is described in `docs/deploy-render.md`, and an AWS outline is in `docs/deploy-aws.md`.
+The Docker image uses a slim Python base image, runs as a non-root user, stores data under `/data`, and listens on `$PORT` (default 8000). The default image intentionally does not install the optional cross-encoder dependencies.
 
-Settings for public demos: `PUBLIC_ASK=true` leaves `/ask` open while uploads and deletes still need `API_KEY`, `ASK_RATE_LIMIT_PER_MINUTE` caps total questions per minute to protect model quota, and `SEED_DIR` indexes a folder of documents at startup (already-indexed files are skipped).
+## Deployment
 
-## Limitations
+- [Render deployment guide](docs/deploy-render.md)
+- [AWS deployment notes](docs/deploy-aws.md)
 
-- Brute-force search is fine for thousands of chunks, not millions. For larger corpora, use a vector index or PostgreSQL with pgvector.
-- Scanned PDFs without a text layer return no text and are rejected as empty.
-- There is no streaming, conversation memory or per-user access control. One API key protects the whole service.
-- The local hashing embedder is lexical rather than semantic; configure an embedding provider for semantic similarity.
-- Prompt instructions explicitly treat retrieved text as untrusted data, but prompt-injection resistance still requires adversarial testing with the chosen LLM.
-- The OpenAI and Anthropic code paths are covered by interface tests with a fake generator, but have not been run against the live APIs.
+Keep cross-encoder reranking disabled on small/free hosting instances unless you have verified available memory and CPU. The default `RERANKER_PROVIDER=none` keeps the deployed application on the existing lightweight retrieval path.
 
-## Ideas for next versions
+## Limitations and security notes
 
-- Hybrid search (keyword plus vector) and a reranking step
-- Streaming answers
-- A Microsoft Graph connector to index mail or files
-- Push the Docker image to ECR from CI and deploy automatically
+- PDF support extracts embedded text only. Scanned PDFs need OCR before they can be indexed; OCR is not implemented.
+- The local hashing embedder is lexical and does not understand semantic similarity. Configure a semantic embedding provider for that capability.
+- SQLite search uses brute-force vector comparison and is intended for modest collections, not millions of chunks. A vector database or PostgreSQL with pgvector would be a later scaling option.
+- The in-memory rate limiter is per process and resets on restart; it is not a distributed quota system.
+- One API key protects the service as a whole. There is no per-user document ownership or access control.
+- There is no streaming response or conversation memory.
+- Retrieved document text is untrusted input. The prompt asks the generator to use it as reference material, but this does not eliminate prompt-injection risk. Test with adversarial documents before handling sensitive data.
+- The evaluation set is small and based on the included sample handbook; metrics should not be generalized to unrelated corpora.
+- Hosted provider behavior, model availability, pricing, and free-tier limits can change. Check the provider's current documentation before deployment.
+
+## Possible future improvements
+
+- OCR for scanned PDFs.
+- Retrieval and generation tracing with per-stage latency and error reporting.
+- Streaming answers and conversation memory.
+- Per-user authentication and document permissions.
+- A persistent vector index for larger corpora.
+- Broader, independently authored evaluation datasets and relevance judgments.
+- Additional document connectors and automated deployment workflows.
